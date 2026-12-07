@@ -1,0 +1,75 @@
+name: Nightly Git analysis
+on:
+  schedule:
+    - cron: '17 17 * * *'
+  workflow_dispatch:
+    inputs:
+      report_date:
+        description: 'Vietnam date YYYY-MM-DD (empty means yesterday)'
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  nightly:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      REPORT_DATE: ${{ inputs.report_date }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Prepare project history and record run metadata
+        run: |
+          mkdir -p nightly-input/repository nightly-output
+          cp -R .git nightly-input/repository/.git
+          printf '%s\n' '{"sources":[{"group":"project","repository":"git-nightly-analysis","path":"repository","ref":"HEAD"}]}' > nightly-input/sources.json
+          if [[ -z "$REPORT_DATE" ]]; then
+            REPORT_DATE=$(TZ=Asia/Ho_Chi_Minh date -d yesterday +%F)
+          fi
+          printf 'REPORT_DATE=%s\n' "$REPORT_DATE" >> "$GITHUB_ENV"
+          python3 - <<'PY'
+          import datetime, json, os
+          from pathlib import Path
+          date = datetime.date.fromisoformat(os.environ['REPORT_DATE']) if os.environ['REPORT_DATE'] else None
+          data = {key.lower(): os.environ[key] for key in ('GITHUB_RUN_ID', 'GITHUB_RUN_ATTEMPT', 'GITHUB_EVENT_NAME', 'GITHUB_SHA')}
+          data['started_at_utc'] = datetime.datetime.now(datetime.timezone.utc).isoformat()
+          data['manual_date'] = date.isoformat() if date else None
+          Path('nightly-output/run.json').write_text(json.dumps(data, indent=2) + '\n')
+          PY
+      - name: Build and analyze project history
+        run: |
+          docker build -t git-nightly-analysis:0.1.1 .
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
+            --mount "type=bind,source=$PWD/nightly-input,target=/input" \
+            --mount "type=bind,source=$PWD/nightly-output,target=/output" \
+            git-nightly-analysis:0.1.1 --config /input/sources.json --output /output --date "$REPORT_DATE"
+      - name: Verify report and write summary
+        run: |
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          root = Path('nightly-output') / os.environ['REPORT_DATE']
+          reports = list(root.glob('*/*/*/reports/report.json'))
+          assert len(reports) == 1, reports
+          report = reports[0]
+          data = json.loads(report.read_text())
+          assert data['day'] == os.environ['REPORT_DATE']
+          assert data['commit_sha'] == os.environ['GITHUB_SHA']
+          assert report.with_name('report.csv').is_file()
+          audit = json.loads((report.parent.parent / 'audit.json').read_text())
+          assert audit['status'] == 'success', audit
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as stream:
+              stream.write(f"Report date (Vietnam): {data['day']}\n\nCommits: {data['commits']}\n")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nightly-reports
+          path: nightly-output/
+          retention-days: 30
+          if-no-files-found: ignore
