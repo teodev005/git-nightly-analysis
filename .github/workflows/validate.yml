@@ -1,0 +1,52 @@
+name: Validate Git analysis
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  demo:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test Git analysis and reporting
+        run: |
+          python -m pip install -r requirements.txt
+          python -c "import pydriller"
+          python -m unittest -v
+      - name: Build and run container
+        run: |
+          python demo.py
+          mkdir output
+          docker build -t git-nightly-analysis:0.1.1 .
+          docker run --rm --user "$(id -u):$(id -g)" \
+            --mount "type=bind,source=$PWD/fixture,target=/input,readonly" \
+            --mount "type=bind,source=$PWD/output,target=/output" \
+            git-nightly-analysis:0.1.1 --config /input/sources.json --output /output --date 2026-12-06
+      - name: Check container reports
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          reports = list(Path("output").glob("*/*/*/*/reports/report.json"))
+          assert len(reports) == 2, reports
+          expected = {"commits": 3, "authors": 2, "files_changed": 3, "lines_added": 3, "lines_deleted": 0}
+          for path in reports:
+              data = json.loads(path.read_text())
+              assert {key: data[key] for key in expected} == expected, data
+              assert path.with_name("report.csv").is_file(), path
+              audit = json.loads((path.parent.parent / "audit.json").read_text())
+              assert audit["status"] == "success", audit
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: demo-reports
+          path: output/
+          if-no-files-found: ignore
