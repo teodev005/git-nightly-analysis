@@ -25,10 +25,14 @@ jobs:
           python demo.py
           mkdir output
           docker build -t git-nightly-analysis:0.1.1 .
-          docker run --rm --user "$(id -u):$(id -g)" \
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp --entrypoint sh \
             --mount "type=bind,source=$PWD/fixture,target=/input,readonly" \
             --mount "type=bind,source=$PWD/output,target=/output" \
-            git-nightly-analysis:0.1.1 --config /input/sources.json --output /output --date 2026-12-06
+            git-nightly-analysis:0.1.1 -ec '
+              work_dir=$(mktemp -d)
+              cp -R /input/. "$work_dir/"
+              python /app/analyze.py --config "$work_dir/sources.json" --output /output --date 2026-12-06
+            '
       - name: Check container reports
         run: |
           python - <<'PY'
