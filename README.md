@@ -57,3 +57,32 @@ Ví dụ tạo tải riêng bằng `python demo.py --root fixture-1000x3 --commi
 ## Workflow kiểm chứng trên GitHub
 
 Đặt toàn bộ tệp của bản 0.1.1 ở gốc kho GitHub, bao gồm .github/workflows/validate.yml. Trên nhánh mặc định, mở Actions, chọn Validate Git analysis và bấm Run workflow. Workflow kiểm thử với PyDriller, build ảnh Docker, chạy hai kho mẫu trong container và đối chiếu báo cáo trước khi lưu artifact demo-reports. Workflow kiểm chứng dùng thao tác chạy tay. Lịch hằng đêm là bước vận hành sau khi kiểm chứng thành công.
+
+## Chạy kiểm thử
+
+Tại thư mục gốc của dự án, chạy:
+
+```powershell
+python -m pip install -r requirements.txt
+python -m unittest -v
+```
+
+GitHub Actions tự chạy bộ kiểm thử khi mở pull request vào `main`
+và khi có commit mới được đẩy lên `main`.
+
+## Minh chứng Nightly chạy theo lịch
+
+Workflow Nightly được cấu hình chạy lúc 00:17 giờ Việt Nam. Ba lượt
+dưới đây đã chạy thành công với sự kiện `schedule`:
+
+- [Lượt 47996327212](https://github.com/teodev005/git-nightly-analysis/actions/runs/47996327212)
+- [Lượt 48215191330](https://github.com/teodev005/git-nightly-analysis/actions/runs/48215191330)
+- [Lượt 48491316656](https://github.com/teodev005/git-nightly-analysis/actions/runs/48491316656)
+
+## Thành viên và phần việc trong bản nộp lại
+
+| Thành viên | Phần việc |
+| --- | --- |
+| Nguyễn Văn Hùng | Bổ sung workflow CI tự động chạy bộ kiểm thử. |
+| Lâm Hoàng Đông | Bổ sung ca kiểm thử đếm lượt thay đổi khi cùng một tệp được sửa qua hai commit. |
+| Phan Anh Khoa | Review workflow CI, cập nhật hướng dẫn và tổng hợp minh chứng Nightly. |
