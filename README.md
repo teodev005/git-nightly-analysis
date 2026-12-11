@@ -86,3 +86,16 @@ dưới đây đã chạy thành công với sự kiện `schedule`:
 | Nguyễn Văn Hùng | Bổ sung workflow CI tự động chạy bộ kiểm thử. |
 | Lâm Hoàng Đông | Bổ sung ca kiểm thử đếm lượt thay đổi khi cùng một tệp được sửa qua hai commit. |
 | Phan Anh Khoa | Review workflow CI, cập nhật hướng dẫn và tổng hợp minh chứng Nightly. |
+
+## Thực nghiệm trên kho đồ án sinh viên
+
+Kết quả chạy cục bộ khớp cả năm chỉ số với Git CLI tại SHA và ngày đã chọn.
+
+| Kho | SHA | Ngày (UTC+7) | Commit | Tác giả | Lượt tệp | Dòng thêm | Dòng xóa |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| [Phát hiện mã trùng lặp](https://github.com/2324802010297-netizen/phat-hien-ma-trung-lap/tree/6a55d93b7aafb190e28f2a387d18fa15c3ffe25a) | `6a55d93` | 10/12/2026 | 8 | 3 | 8 | 237 | 197 |
+| [CalmLearn](https://github.com/johnmain2324/CalmLearn/tree/ae31ab6a5f32c9fc483bed1f4d31b55f68444734) | `ae31ab6` | 01/11/2026 | 7 | 1 | 63 | 2.346 | 45 |
+
+Để chạy lại trên GitHub, mở **Actions → Cross-check public Git repositories → Run workflow**.
+Khi job hoàn tất, xem **Summary** hoặc tải artifact `public-evidence`.
+Workflow chỉ đọc lịch sử của các kho nguồn và đối chiếu kết quả bằng Git CLI.

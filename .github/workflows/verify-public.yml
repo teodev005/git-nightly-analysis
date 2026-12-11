@@ -5,7 +5,7 @@ permissions:
 jobs:
   compare:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
@@ -21,17 +21,27 @@ jobs:
           from pathlib import Path
           from analyze import analyze, LOCAL_TZ, METRICS
           result = []
-          for name in ('Hello-World', 'Spoon-Knife'):
+          repositories = (
+              ('octocat/Hello-World', None, None),
+              ('octocat/Spoon-Knife', None, None),
+              ('2324802010297-netizen/phat-hien-ma-trung-lap',
+               '6a55d93b7aafb190e28f2a387d18fa15c3ffe25a', '2026-12-10'),
+              ('johnmain2324/CalmLearn',
+               'ae31ab6a5f32c9fc483bed1f4d31b55f68444734', '2026-11-01'),
+          )
+          for slug, pinned_sha, report_date in repositories:
+              name = slug.split('/')[-1]
               repo = Path('public-fixtures') / name
-              url = f'https://github.com/octocat/{name}'
-              subprocess.run(['git', 'clone', '-q', url, str(repo)], check=True)
+              url = f'https://github.com/{slug}'
+              subprocess.run(['git', 'clone', '-q', '--no-checkout', url, str(repo)], check=True)
               def git(*args):
                   return subprocess.check_output(['git', '-C', str(repo), *args], text=True).strip()
               def day_of(stamp):
                   return datetime.datetime.fromtimestamp(int(stamp), LOCAL_TZ).date()
-              head = git('rev-parse', 'HEAD')
+              head = git('rev-parse', '--verify', pinned_sha or 'HEAD')
               branch = git('branch', '--show-current')
-              day = day_of(git('log', '-1', '--no-merges', '--format=%ct', head))
+              day = (datetime.date.fromisoformat(report_date) if report_date
+                     else day_of(git('log', '-1', '--no-merges', '--format=%ct', head)))
               authors = set()
               count = files = added = deleted = 0
               for line in git('log', '--no-merges', '--format=%H%x09%ct%x09%ae%x09%an', head).splitlines():
@@ -40,12 +50,14 @@ jobs:
                       continue
                   count += 1
                   authors.add(email.strip().casefold() or name_field.strip())
-                  for diff in git('diff-tree', '--root', '--no-commit-id', '-r', '--numstat', sha).splitlines():
+                  for diff in git('diff-tree', '--root', '--no-commit-id', '-r', '--find-renames', '--numstat', sha).splitlines():
                       plus, minus, _ = diff.split('\t', 2)
                       files += 1
                       added += int(plus) if plus != '-' else 0
                       deleted += int(minus) if minus != '-' else 0
               expected = dict(zip(METRICS, (count, len(authors), files, added, deleted)))
+              if count == 0:
+                  raise RuntimeError(f'No non-merge commits for {slug} on {day}')
               actual = analyze(repo, head, day)
               assert {key: actual[key] for key in METRICS} == expected, (actual, expected)
               evidence = f'PUBLIC {name} {branch} {head} {day} {count} {len(authors)} {files} {added} {deleted}'
